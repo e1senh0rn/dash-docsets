@@ -3,6 +3,7 @@
 require "nokogiri"
 require "sqlite3"
 require "fileutils"
+require "uri"
 
 PROJECT_NAME = "nix-darwin"
 DOC_URL = "https://nix-darwin.github.io/nix-darwin/manual/"
@@ -65,8 +66,8 @@ def write_plist(id:, name:, index_file: "index.html", js_enabled: false, url: ni
         xml.key("isJavaScriptEnabled")
         js_enabled ? xml.true : xml.false
 
-        # xml.key("DashDocSetFamily")
-        # xml.string("dashtoc")
+        xml.key("DashDocSetFamily")
+        xml.string("dashtoc")
 
         if url
           xml.key("DashDocSetFallbackURL")
@@ -116,7 +117,19 @@ def process_html(doc, remove_script: true)
     new_doc.at_css("head").css("script").each(&:remove)
   end
 
-  # TODO: add TOC anchors: <a name="//apple_ref/cpp/Entry Type/Entry Name" class="dashAnchor"></a>
+  # process TOC
+  new_doc.css("dl.variablelist").first.css(">dt").each do |term|
+    name = term.css("span.term").first.text.strip
+    path = term.css("span.term a.term").first[:href]
+    type = "Setting"
+    toc << { name: name, path: path, type: type }
+
+    anchor = Nokogiri::XML::Node.new("a", new_doc)
+    # anchor["name"] = "//apple_ref/cpp/#{type}/#{name}"
+    anchor["name"] = "//apple_ref/cpp/#{type}/#{URI.encode_www_form_component(name)}"
+    anchor["class"] = "dashAnchor"
+    term.css("span.term").first.prepend_child(anchor)
+  end
 
   [toc, new_doc]
 end
